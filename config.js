@@ -241,10 +241,25 @@ const CATALOGO_CONFIG = {
 
   // Etiqueta roja temporal sobre un producto, solo entre sus fechas (hora de Lima).
   // Ejemplo: 'Cinturón Dark Knight': {texto: 'ÚLTIMO DÍA', desde: 'AAAA-MM-DD HH:MM', hasta: 'AAAA-MM-DD HH:MM'}
-  ETIQUETAS_TEMP: {},
+  ETIQUETAS_TEMP: {
+    // Volvieron las pant chains (llegaron el lunes 23-nov). Hasta antes del Black Friday para todos.
+    'Pant Chain Skeleton': {texto: 'VOLVIÓ', desde: '2026-11-23 00:00', hasta: '2026-11-27 00:00'},
+    'Pant Chain Spiderboy': {texto: 'VOLVIÓ', desde: '2026-11-23 00:00', hasta: '2026-11-27 00:00'},
+    'Pant Chain Y2K Pearls': {texto: 'VOLVIÓ', desde: '2026-11-23 00:00', hasta: '2026-11-27 00:00'},
+    // Volvieron los Iced Y2K (pedido de Shein, 23-nov).
+    'Cinturón Iced Silver Y2K': {texto: 'VOLVIÓ', desde: '2026-11-23 00:00', hasta: '2026-11-27 00:00'},
+    'Cinturón Iced Black Y2K': {texto: 'VOLVIÓ', desde: '2026-11-23 00:00', hasta: '2026-11-27 00:00'},
+    // Volvió el Gothic Cross (24-nov).
+    'Collar Gothic Cross': {texto: 'VOLVIÓ', desde: '2026-11-24 00:00', hasta: '2026-11-27 00:00'},
+  },
 
   // Productos que NO muestran "Restock en camino" aunque el dashboard lo diga (salen como Agotado).
   SIN_AVISO_RESTOCK: [],
+
+  // Productos que NO salen como disponibles hasta esa hora (Lima), aunque el Excel ya tenga stock.
+  // Antes se ven como estaban (agotados). Ejemplo: 'Nombre exacto': 'AAAA-MM-DD HH:MM'.
+  // (24-nov: Alberto quitó la retención de los collares Duki; salen apenas haya stock, a precio normal.)
+  RETENER_HASTA: {},
 
   // Botoncito extra al inicio de los avisos del inicio (antes de "Puntos de recojo sin costo").
   // Sale solo hasta "hasta" y mientras el producto esté disponible.

@@ -257,6 +257,10 @@ function filasAProductos(rows){
 const ESTADO_KEY = 'timeless_prueba_estado';
 const RANGO_ESTADO = {'en stock': 0, 'quedan pocos': 1, 'restock en camino': 2, 'agotado': 3, 'oculto': 4};
 let sinEmpatar = [];   // productos que no se encontraron en la lista (para revisar)
+function retenidoHasta(nombre){
+  const t = parseFechaLima((cfg.RETENER_HASTA || {})[nombre]);
+  return t && !isNaN(t) ? t : null;
+}
 function aplicarEstado(productos, filas){
   sinEmpatar = [];
   if(!filas || filas.length < 2) return;
@@ -289,6 +293,10 @@ function aplicarEstado(productos, filas){
       p.proximamente = false;
       p.visible = p.visible && (est !== 'oculto' || p.visibleSi);
     }
+    // RETENER_HASTA (config.js): no sale como disponible antes de esa hora aunque el Excel ya
+    // diga que hay stock (se queda como agotado, como estaba). A esa hora la página se recarga sola.
+    const ret = retenidoHasta(p.nombre);
+    if(ret && Date.now() < ret){ p.disponible = false; p.pocos = false; p.quedan = 0; }
     // Orden = qué tan rápido se vende dentro de su categoría (1 = el más rápido).
     // El par de anillos son dos filas: vale la menor.
     const ordenes = suyas.map(f => f.orden).filter(n => n > 0);
@@ -778,7 +786,7 @@ function ordenSecciones(grupos){
   const conPant = hay('Pant chains') > 0;
   let lista = muchosCollares
     ? (conPant ? [C, T, P, A] : [C, T, A, P])
-    : (conPant ? [T, A, P, C] : [T, A, C, P]);
+    : (conPant ? [T, P, A, C] : [T, A, C, P]);
   // Las que no están en esta regla (Lentes, otras nuevas) van después, en el orden de CATEGORIAS.
   lista = lista.concat(fijo.filter(x => lista.indexOf(x) === -1));
   // Sin nada disponible: al final (sin cambiar el orden entre ellas).
@@ -2914,6 +2922,8 @@ setInterval(() => {
   if(anuncio && !isNaN(anuncio) && CARGADA_EN < anuncio && ahora >= anuncio){ location.reload(); return; }
   // Llegó la hora de un lanzamiento: se recarga y el producto sale solo.
   if(PRODUCTOS.some(p => p.lanzamiento && ahora >= p.lanzamiento)) location.reload();
+  // Llegó la hora de un producto retenido (RETENER_HASTA): se recarga para que salga con su stock.
+  if(Object.keys(cfg.RETENER_HASTA || {}).some(n => { const t = retenidoHasta(n); return t && CARGADA_EN < t && ahora >= t; })) location.reload();
   aplicarFotoInicio(ahora);
   const firma = calcFirma(ahora);
   if(firma !== firmaOfertas){
