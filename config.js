@@ -183,7 +183,7 @@ const CATALOGO_CONFIG = {
   PROMOS_ETIQUETA: '',                           // arriba del título al abrir un combo (vacío = "Promoción")
   PROMOS_HERO: '',                                // botón grande del inicio (vacío = "🔥 Promos disponibles")
   PROMOS_HERO_SUB: '',    // primera parte de la línea de abajo del botón (vacío = solo la fecha)
-  PROMOS_SUBTITULO: 'Toca un combo para ver las fotos y videos de cada producto y agrégalo al carrito: el precio de la promo se aplica solo.',
+  PROMOS_SUBTITULO: 'Toca una promo, elige tus productos y agrégalos al carrito: el descuento se aplica solo. Por pedido se aplica una sola promo, la que más te conviene.',
 
   // Solo para la página de PRUEBAS: muestra las promos aunque todavía no llegue su
   // fecha de inicio ("Desde" en promos.csv). En el catálogo real va en false.
@@ -227,10 +227,11 @@ const CATALOGO_CONFIG = {
   // Compensación por llegada tardía (pedido de Alberto, 1-dic-2026): el producto sale a su precio
   // de CAMPANA_PRECIOS (Black Friday) durante 2 días enteros, desde el día SIGUIENTE a su llegada
   // (fecha 'AAAA-MM-DD'; hora de Lima). Vacío '' = todavía no llega (no pasa nada). Cuando llegue,
-  // solo se escribe la fecha de llegada y las fechas salen solas.
+  // solo se escribe la fecha de llegada y las fechas salen solas. Para alargarlo en un producto:
+  // {llegada: 'AAAA-MM-DD', hasta: 'AAAA-MM-DD HH:MM'} (Shadow y Gothic: Alberto, 3-dic).
   COMPENSACION_LLEGADA: {
-    'Collar Shadow Cross': '2026-12-01',
-    'Collar Gothic Pearls': '2026-12-01',
+    'Collar Shadow Cross': {llegada: '2026-12-01', hasta: '2026-12-05 23:59'},
+    'Collar Gothic Pearls': {llegada: '2026-12-01', hasta: '2026-12-05 23:59'},
     'Collar Phantom Star': '',
     'Collar Starboy': '',
   },
