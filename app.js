@@ -136,16 +136,19 @@ function lanzamientoDe(nombre){
   const l = (cfg.LANZAMIENTOS || {})[nombre];
   if(!l) return null;
   const desde = parseFechaLima(l.desde), hasta = parseFechaLima(l.hasta);
-  return desde ? {desde: desde, hasta: hasta || desde + 7 * 86400000} : null;
+  return desde ? {desde: desde, hasta: hasta || desde + 7 * 86400000, etiqueta: l.etiqueta || 'NEW DROP', claro: !!l.claro} : null;
 }
 // "Sale hoy a las 6:00 pm" / "Sale el 30 de octubre a las 6:00 pm" (hora de Lima).
-function textoSale(ms){
+function textoSale(ms, verbo){
   const d = new Date(ms - 5 * 3600 * 1000), h = d.getUTCHours(), m = d.getUTCMinutes();
   const hora = ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + ' ' + (h < 12 ? 'am' : 'pm');
   const hoy = new Date(Date.now() - 5 * 3600 * 1000);
   const esHoy = hoy.getUTCFullYear() === d.getUTCFullYear() && hoy.getUTCMonth() === d.getUTCMonth() && hoy.getUTCDate() === d.getUTCDate();
-  return 'Sale ' + (esHoy ? 'hoy' : 'el ' + d.getUTCDate() + ' de ' + MESES[d.getUTCMonth()]) + ' a las ' + hora;
+  const dia = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][d.getUTCDay()];
+  return (verbo || 'Sale') + ' ' + (esHoy ? 'hoy' : (verbo ? dia + ' ' + d.getUTCDate() : 'el ' + d.getUTCDate() + ' de ' + MESES[d.getUTCMonth()])) + ' a las ' + hora;
 }
+// "Vuelve" para un producto que regresa (etiqueta VOLVIÓ), "Sale" para uno nuevo.
+function verboDe(nombre){ const l = lanzamientoDe(nombre); return l && l.etiqueta === 'VOLVIÓ' ? 'Drop:' : 'Sale'; }
 function parseFechaLima(s){
   s = String(s == null ? '' : s).trim();
   if(!s) return null;
@@ -293,7 +296,10 @@ function aplicarEstado(productos, filas){
       return;   // se queda con lo que dice productos.csv
     }
     // Si junta varias filas (el par de anillos), se vende completo: manda la peor.
-    const est = suyas.reduce((a, f) => RANGO_ESTADO[f.estado] > RANGO_ESTADO[a] ? f.estado : a, 'en stock');
+    let est = suyas.reduce((a, f) => RANGO_ESTADO[f.estado] > RANGO_ESTADO[a] ? f.estado : a, 'en stock');
+    // Recién lanzado (LANZAMIENTOS): durante 2 días vale aunque la lista aún diga "restock en camino".
+    const lz = lanzamientoDe(p.nombre);
+    if(est === 'restock en camino' && lz && Date.now() >= lz.desde && Date.now() < lz.desde + 2 * 86400000) est = 'en stock';
     if(!(p.proximamente && p.visibleSi)){
       p.disponible = est === 'en stock' || est === 'quedan pocos';
       p.pocos = est === 'quedan pocos';
@@ -563,7 +569,7 @@ function coincideAlcance(token, p){
   return String(token).split('/').some(alt => {
     const t = norm(alt);
     if(!t) return false;
-    if(t.indexOf('categoria:') === 0) return norm(p.categoria) === t.slice(10).trim();
+    if(t.indexOf('categoria:') === 0) return norm(p.categoria) === t.slice(10).trim() && (cfg.PROMOS_EXCLUIR || []).indexOf(p.nombre) === -1;
     return norm(p.nombre) === t || (!!p.grupo && norm(p.grupo) === t);
   });
 }
@@ -914,12 +920,13 @@ function tarjetaHTML(e, ahora){
   const oferta = e.disponible && ofertaActiva(p, ahora);
   // Un agotado solo dice "Agotado": anunciarlo como nuevo o en oferta sería prometer algo que no hay.
   let tags = '';
-  if(e.lanzamiento) tags = '<span class="tag tag-drop">NEW DROP</span>';
+  const lz = lanzamientoDe(p.nombre), drop = '<span class="tag tag-drop">' + esc(lz ? lz.etiqueta : 'NEW DROP') + '</span>';
+  if(e.lanzamiento) tags = drop;
   else if(e.proximamente) tags = '<span class="tag tag-nuevo">Próximamente</span>';
   else if(e.restock) tags = '<span class="tag tag-restock">Restock en camino</span><span class="tag-salto"></span><span class="tag tag-agotado">Agotado</span>';
   else if(!e.disponible) tags = '<span class="tag tag-agotado">Agotado</span>';
   else {
-    if(e.newDrop) tags += '<span class="tag tag-drop">NEW DROP</span>';
+    if(e.newDrop) tags += drop;
     else if(e.nuevo) tags += '<span class="tag tag-nuevo">Nuevo</span>';
     if(oferta) tags += (ofertaDe(p, ahora) || {}).campana ? '<span class="tag tag-cyber">' + esc(etiquetaCampana()) + '</span>' + (pctCampana(p, ahora) > 0 ? '<span class="tag-salto"></span><span class="tag tag-pct">-' + pctCampana(p, ahora) + '%</span>' : '') : '<span class="tag tag-oferta">Oferta</span>';
     const tmp = etiquetaTemp(p.nombre, ahora);
@@ -932,12 +939,14 @@ function tarjetaHTML(e, ahora){
   const opciones = e.variantes.length > 1
     ? '<div class="variantes-txt">' + esc(e.variantes.map(v => v.variante || v.nombre).join(' · ')) + '</div>'
     : (grupo && grupo.variantes.length > 1 ? '<div class="variantes-txt">También en ' + esc(grupo.variantes.filter(v => v !== p).map(v => v.variante || v.nombre).join(' · ')) + '</div>' : '');
-  return '<a class="prod' + (apagado ? ' agotado' : '') + (e.lanzamiento ? ' teaser' : '') + '" href="#/p/' + esc(e.id) + '">' +
+  return '<a class="prod' + (apagado ? ' agotado' : '') + (e.lanzamiento && !(lz && lz.claro) ? ' teaser' : '') + '" href="#/p/' + esc(e.id) + '">' +
     '<div class="prod-foto"><img loading="lazy" src="' + esc(fotoEntrada(e)) + '" data-fotos="' + esc(e.fotos.filter(f => !esVideo(f)).slice(0, 5).join('|')) + '" alt="' + esc(e.nombre) + '">' +
     '<div class="tags">' + tags + '</div>' +
-    (e.lanzamiento ? '<div class="prod-sale">' + esc(textoSale(e.lanzamiento)) + '</div>' : '') + '</div>' +
+    '</div>' +
     '<div class="prod-info">' + etiquetasHTML(e) + '<div class="prod-nombre">' + esc(e.nombre) + '</div>' + opciones +
     preciosHTML(p, ahora) +
+    (e.lanzamiento ? '<div class="prod-vuelve">' + esc(textoSale(e.lanzamiento, verboDe(p.nombre))) +
+      '<b class="cuenta-drop" data-hasta="' + e.lanzamiento + '">' + fmtCuenta(e.lanzamiento - ahora) + '</b></div>' : '') +
     // El envío gratis se muestra también en agotados: así se sabe que vuelve con envío gratis.
     (p.envioGratis ? '<div class="envio-gratis">Envío gratis</div>' : '') +
     (e.disponible ? cuentaHTML(p, ahora) : '') +
@@ -1360,8 +1369,8 @@ function renderHeroDrop(ahora){
   Object.keys(cfg.LANZAMIENTOS || {}).forEach(nombre => {
     const l = lanzamientoDe(nombre), p = PRODUCTOS.find(x => x.nombre === nombre);
     if(html || !l || !p || ahora >= l.hasta || !p.visible) return;
-    html = '<a class="hero-promo hero-drop" href="#catalogo" data-scroll="cat-' + slug(p.categoria) + '"><span class="hero-promo-titulo">🖤 NEW DROP</span>' +
-      '<span class="hero-promo-sub">' + esc(nombre) + ' · ' + (ahora < l.desde ? esc(textoSale(l.desde)) + ' · ' : '') + 'Ver ' + esc(p.categoria.toLowerCase()) + ' →</span></a>';
+    html = '<a class="hero-promo hero-drop" href="#catalogo" data-scroll="cat-' + slug(p.categoria) + '"><span class="hero-promo-titulo">🖤 ' + esc(l.etiqueta) + '</span>' +
+      '<span class="hero-promo-sub">' + esc(nombre) + ' · ' + (ahora < l.desde ? esc(textoSale(l.desde, verboDe(nombre))) + ' · ' : '') + 'Ver ' + esc(p.categoria.toLowerCase()) + ' →</span></a>';
   });
   el.innerHTML = html;
 }
@@ -1372,7 +1381,8 @@ function renderChipAviso(){
   if(!li || !a) return;
   const p = PRODUCTOS.find(x => x.nombre === a.producto);
   const hasta = parseFechaLima(a.hasta);
-  const vigente = p && p.disponible && p.visible && !(hasta && Date.now() > hasta);
+  const vigente = p && (p.disponible || p.proximamente) && p.visible && !(hasta && Date.now() > hasta);
+  li.classList.toggle('chip-destacado', !!a.destacado);
   li.hidden = !vigente;
   li.innerHTML = vigente ? '<a href="#catalogo" data-scroll="cat-' + slug(p.categoria) + '">' + esc(a.texto) + '</a>' : '';
 }
@@ -1572,6 +1582,14 @@ function renderGrilla(){
     const e = TARJETAS.find(t => norm(t.nombre) === norm(nombre));
     if(e && mas.indexOf(e) === -1) mas.push(e);
   });
+  // MAS_VENDIDOS_PRIMERO (config.js): un lanzamiento va primero, aunque todavía no se pueda pedir.
+  const pri = cfg.MAS_VENDIDOS_PRIMERO, priHasta = pri && parseFechaLima(pri.hasta);
+  const ePri = pri && ahora < priHasta && TARJETAS.find(t => norm(t.nombre) === norm(pri.producto));
+  if(ePri && (ePri.lanzamiento || ePri.disponible)){
+    if(mas.indexOf(ePri) > -1) mas.splice(mas.indexOf(ePri), 1);
+    mas.unshift(ePri);
+    if(mas.length > MAS_VENDIDOS_MAX) mas.pop();
+  }
   const masHTML = mas.length
     ? '<section class="cat" id="cat-mas-vendidos"><h2 class="cat-titulo">Más vendidos</h2>' +
       '<div class="fila">' + mas.map(e => tarjetaHTML(e, ahora)).join('') + '</div></section>'
@@ -2317,7 +2335,7 @@ function textoAviso(p){
     : '¡Hola Timeless! Quiero que me avisen cuando vuelva a haber stock de: ' + p.nombre;
 }
 function avisoHTML(p){
-  const estado = p.proximamente ? (p.lanzamiento ? textoSale(p.lanzamiento) : 'Próximamente') : (p.restock ? 'Restock en camino' : 'Agotado');
+  const estado = p.proximamente ? (p.lanzamiento ? textoSale(p.lanzamiento, verboDe(p.nombre)) : 'Próximamente') : (p.restock ? 'Restock en camino' : 'Agotado');
   return '<button type="button" class="btn" disabled>' + estado + '</button>' +
     '<p class="aviso-titulo">' + (p.proximamente || p.restock ? '¿Quieres que te avisemos cuando llegue?' : '¿Quieres que te avisemos cuando vuelva?') + '</p>' +
     '<a class="btn btn-wa" href="' + esc(urlWhatsApp(textoAviso(p))) + '" target="_blank" rel="noopener" data-contar="avisame/' + esc(p.id) + '">Avísame por WhatsApp</a>' +
